@@ -1,0 +1,24 @@
+# Versioned tmux layouts.
+# Two spaces per level, no tabs, no anchors.
+
+defaults:
+  shell: /bin/bash
+  history_limit: 10000
+
+layouts:
+  cron:
+    root: ~/ops
+    windows:
+      - name: jobs
+        cmd: crontab -l
+      - name: logs
+        cmd: tail -f /var/log/cron
+        split: h
+      - name: shell
+  deploy:
+    root: ~/src/deploy
+    windows:
+      - name: edit
+        cmd: nvim
+      - name: run
+        split: v

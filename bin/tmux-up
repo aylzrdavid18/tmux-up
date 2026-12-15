@@ -1,0 +1,77 @@
+#!/usr/bin/env bash
+# shellcheck shell=bash
+# tmux-up - build tmux sessions from a versioned layouts file.
+set -u
+
+SCRIPT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")/.." && pwd)
+# shellcheck source=../lib/parse.sh
+. "$SCRIPT_DIR/lib/parse.sh"
+# shellcheck source=../lib/session.sh
+. "$SCRIPT_DIR/lib/session.sh"
+
+CONFIG="$SCRIPT_DIR/layouts.yaml"
+LAYOUT=""
+DRY_RUN=0
+LIST=0
+FORCE=0
+
+usage() {
+  cat <<'USAGE'
+usage: tmux-up [options] [layout]
+
+  -c, --config FILE   layouts file (default: layouts.yaml beside bin/)
+  -l, --list          print known layouts and exit
+  -n, --dry-run       print tmux commands instead of running them
+  -f, --force         rebuild a session that already exists
+  -h, --help          this text
+USAGE
+}
+
+die() {
+  printf 'tmux-up: %s\n' "$1" >&2
+  exit 1
+}
+
+while [ "$#" -gt 0 ]; do
+  case $1 in
+    -c|--config)
+      [ "$#" -ge 2 ] || die "missing value for $1"
+      CONFIG=$2
+      shift 2
+      ;;
+    -l|--list) LIST=1; shift ;;
+    -n|--dry-run) DRY_RUN=1; shift ;;
+    -f|--force) FORCE=1; shift ;;
+    -h|--help) usage; exit 0 ;;
+    --) shift; break ;;
+    -*) die "unknown option: $1" ;;
+    *) LAYOUT=$1; shift ;;
+  esac
+done
+
+[ -f "$CONFIG" ] || die "no layouts file at $CONFIG"
+
+if ! parse_config "$CONFIG"; then
+  for err in "${PARSE_ERRORS[@]}"; do
+    printf 'tmux-up: %s\n' "$err" >&2
+  done
+  exit 2
+fi
+
+if [ "$LIST" -eq 1 ]; then
+  list_layouts
+  exit 0
+fi
+
+[ -n "$LAYOUT" ] || die "pick a layout (see --list)"
+layout_exists "$LAYOUT" || die "unknown layout: $LAYOUT"
+
+if [ "$DRY_RUN" -eq 0 ]; then
+  command -v tmux >/dev/null 2>&1 || die "tmux is not on PATH"
+  if [ "$FORCE" -eq 0 ] && session_running "$LAYOUT"; then
+    printf 'tmux-up: session %s already running (use --force)\n' "$LAYOUT" >&2
+    exit 3
+  fi
+fi
+
+build_session "$LAYOUT" "$DRY_RUN"
